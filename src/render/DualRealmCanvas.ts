@@ -149,6 +149,13 @@ export class DualRealmCanvas {
   private shieldDomeTime = 0;
   private bossIntroScale = 0; // 0..1 entrance zoom
 
+  // Dynamic Character Combat Animations (no static wooden statues!)
+  private bossOffsetX = 0.085; // Shift boss slightly right so Player Cultivator commands left foreground!
+  private bossAttackTime = 0; // >0 when Boss lunges forward to strike player
+  private bossRecoilTime = 0; // >0 when Boss is knocked back & tilted by player hit
+  private playerCastTime = 0; // >0 when Player lunges forward casting sword seal
+  private playerRecoilTime = 0; // >0 when Player is struck by Boss
+
   private particles: Particle[] = [];
   private shockwaves: Shockwave[] = [];
   private floats: FloatingText[] = [];
@@ -217,6 +224,7 @@ export class DualRealmCanvas {
       './assets/bg/gen2_inner.jpg',
       './assets/bg/gen4_surface.jpg',
       './assets/bg/gen4_inner.jpg',
+      './assets/ui/player_cultivator.png',
       './assets/bosses/elder_surface.png',
       './assets/bosses/elder_inner.png',
       './assets/bosses/merchant_surface.png',
@@ -308,7 +316,7 @@ export class DualRealmCanvas {
     if (!this.stage) return;
     for (const hs of this.stage.hotspots) {
       if (this.revealedIds.has(hs.id)) continue;
-      const hx = hs.nx * this.width;
+      const hx = (hs.nx + this.bossOffsetX) * this.width;
       const hy = hs.ny * this.height;
       const dist = Math.hypot(x - hx, y - hy);
       if (dist <= this.mirrorRadius + 16) {
@@ -384,8 +392,11 @@ export class DualRealmCanvas {
   }
 
   public playPulseVolley(hits: PayloadHit[], totalDamage: number, totalShield: number): void {
-    const bossX = this.width * 0.5;
+    const bossX = this.width * (0.5 + this.bossOffsetX);
     const bossY = this.height * 0.44;
+    const playerHandX = this.width * 0.25;
+    const playerHandY = this.height * 0.62;
+    this.playerCastTime = 0.55;
 
     // 1. Summon Giant Spinning Nine-Palace Bagua Array at center!
     this.summons.push({
@@ -403,7 +414,7 @@ export class DualRealmCanvas {
       this.shieldDomeTime = 1.4;
       this.floats.push({
         x: this.width * 0.18,
-        y: this.height * 0.78,
+        y: this.height * 0.62,
         vy: -32,
         text: `护体玄盾 +${totalShield}`,
         color: '#38bdf8',
@@ -414,15 +425,15 @@ export class DualRealmCanvas {
     }
 
     if (hits.length === 0 && totalDamage > 0) {
-      this.spawnProjectile(this.width * 0.85, this.height * 0.85, bossX, bossY, '#34d399', 'ORB', totalDamage, '灵气冲击', true);
+      this.spawnProjectile(playerHandX, playerHandY, bossX, bossY, '#34d399', 'ORB', totalDamage, '灵气冲击', true);
       return;
     }
 
     hits.forEach((h, idx) => {
       const delay = idx * 110;
       window.setTimeout(() => {
-        const sx = this.width * (0.18 + (h.col + 0.5) * 0.25);
-        const sy = this.height * 0.94;
+        const sx = playerHandX + (Math.random() - 0.5) * 40;
+        const sy = playerHandY + (Math.random() - 0.5) * 40;
         const tx = bossX + (Math.random() - 0.5) * 85;
         const ty = bossY + (Math.random() - 0.5) * 85;
         const elemInfo = ELEMENT_LABELS[h.element];
@@ -434,7 +445,6 @@ export class DualRealmCanvas {
         else if (h.isForbiddenBoosted || h.itemId === 'soul_banner') kind = 'KARMA';
 
         if (kind === 'THUNDER') {
-          // Multi-forked Purple Heaven Lightning + Sky Flash!
           this.screenFlashColor = '#e9d5ff';
           this.screenFlashAlpha = 0.42;
           for (let b = 0; b < 3; b++) {
@@ -442,17 +452,17 @@ export class DualRealmCanvas {
             this.spawnLightning(tx + ox * 0.4, 0, tx + ox * 0.6, ty + 20, b === 1 ? '#ffffff' : '#c084fc', b === 1 ? 7 : 4.5);
           }
           this.bossHitFlash = 0.35;
+          this.bossRecoilTime = 0.38;
           this.shakeTime = 0.38;
           this.shakeIntensity = 14;
           this.shockwaves.push({ x: tx, y: ty, r: 20, maxR: 260, color: '#c084fc', life: 0, maxLife: 0.55 });
           this.spawnDamageFloat(tx, ty - 24, h.damage, `⚡ ${h.itemName} 紫霄神雷!`, '#e9d5ff', 1.42);
           this.callbacks.onProjectileImpact?.(true, true);
         } else if (kind === 'SWORD') {
-          // 6-Sword Rain Volley!
           for (let k = 0; k < 6; k++) {
-            const angle = -Math.PI * 0.8 + k * 0.28;
-            const rsx = bossX + Math.cos(angle) * 340;
-            const rsy = bossY + Math.sin(angle) * 230;
+            const angle = -Math.PI * 0.95 + k * 0.24;
+            const rsx = sx + Math.cos(angle) * 70;
+            const rsy = sy + Math.sin(angle) * 70 - 40;
             this.spawnProjectile(
               rsx,
               rsy,
@@ -466,12 +476,11 @@ export class DualRealmCanvas {
             );
           }
         } else if (kind === 'ARROW') {
-          // 7-Bolt Mojia Crossbow Barrage!
           for (let k = 0; k < 7; k++) {
             this.spawnProjectile(
-              sx + (k - 3) * 36,
-              sy,
-              bossX + (k - 3) * 18,
+              sx + (k - 3) * 14,
+              sy + (k - 3) * 8,
+              bossX + (k - 3) * 16,
               ty + (Math.random() - 0.5) * 40,
               '#60a5fa',
               'ARROW',
@@ -481,12 +490,11 @@ export class DualRealmCanvas {
             );
           }
         } else if (kind === 'KARMA') {
-          // Crimson Karma Slash + 4 Ghost Wisps!
           this.slashes.push({ x1: tx - 140, y1: ty - 80, x2: tx + 140, y2: ty + 80, color: '#ef4444', life: 0, maxLife: 0.42, width: 7 });
           this.slashes.push({ x1: tx + 140, y1: ty - 80, x2: tx - 140, y2: ty + 80, color: '#fbbf24', life: 0, maxLife: 0.42, width: 6 });
           for (let k = 0; k < 4; k++) {
             this.spawnProjectile(
-              sx + (k - 1.5) * 55,
+              sx + (k - 1.5) * 20,
               sy,
               tx + (Math.random() - 0.5) * 60,
               ty + (Math.random() - 0.5) * 60,
@@ -498,10 +506,9 @@ export class DualRealmCanvas {
             );
           }
         } else if (kind === 'PAPER') {
-          // 5 Swirling Paper Effigies!
           for (let k = 0; k < 5; k++) {
             this.spawnProjectile(
-              sx + (k - 2) * 45,
+              sx + (k - 2) * 18,
               sy,
               tx + (Math.random() - 0.5) * 70,
               ty + (Math.random() - 0.5) * 70,
@@ -520,12 +527,14 @@ export class DualRealmCanvas {
   }
 
   public playTrickVFX(title: string, damage: number): void {
-    const bx = this.width * 0.5;
+    const bx = this.width * (0.5 + this.bossOffsetX);
     const by = this.height * 0.44;
     this.hitstopMs = 75;
     this.shakeTime = 0.65;
     this.shakeIntensity = 18;
     this.bossHitFlash = 0.55;
+    this.bossRecoilTime = 0.52;
+    this.playerCastTime = 0.65;
     this.screenFlashColor = '#fef08a';
     this.screenFlashAlpha = 0.55;
 
@@ -567,14 +576,24 @@ export class DualRealmCanvas {
   }
 
   public playEnemyAttackVFX(damage: number, blocked: number, reflected: number): void {
+    this.bossAttackTime = 0.48;
+    this.playerRecoilTime = 0.36;
     this.playerHitFlash = damage > 0 ? 0.42 : 0.16;
     this.shakeTime = damage > 0 ? 0.34 : 0.16;
     this.shakeIntensity = damage > 0 ? 12 : 4;
+
+    // Boss fires a menacing crimson/purple orb toward Player Cultivator!
+    const bx = this.width * (0.5 + this.bossOffsetX);
+    const by = this.height * 0.44;
+    const px = this.width * 0.19;
+    const py = this.height * 0.72;
+    this.spawnProjectile(bx, by, px, py, '#ef4444', 'KARMA', 0, '', false);
+
     if (damage > 0) {
-      this.slashes.push({ x1: 90, y1: 310, x2: 330, y2: 490, color: '#ef4444', life: 0, maxLife: 0.32, width: 6 });
+      this.slashes.push({ x1: px - 55, y1: py - 55, x2: px + 65, y2: py + 65, color: '#ef4444', life: 0, maxLife: 0.35, width: 6 });
       this.floats.push({
-        x: this.width * 0.22,
-        y: this.height * 0.65,
+        x: px + 20,
+        y: py - 45,
         vy: -38,
         text: `-${damage} 气血`,
         subText: blocked > 0 ? `护盾格挡 ${blocked}` : undefined,
@@ -584,10 +603,10 @@ export class DualRealmCanvas {
         maxLife: 1.25,
       });
     } else if (blocked > 0) {
-      this.shieldDomeTime = 0.8;
+      this.shieldDomeTime = 0.85;
       this.floats.push({
-        x: this.width * 0.22,
-        y: this.height * 0.65,
+        x: px + 20,
+        y: py - 45,
         vy: -34,
         text: `玄盾全挡 (${blocked})`,
         color: '#38bdf8',
@@ -598,7 +617,8 @@ export class DualRealmCanvas {
     }
     if (reflected > 0) {
       this.bossHitFlash = 0.24;
-      this.spawnDamageFloat(this.width * 0.56, this.height * 0.38, reflected, '因果反伤!', '#fb923c', 1.15);
+      this.bossRecoilTime = 0.3;
+      this.spawnDamageFloat(bx, by - 35, reflected, '因果反伤!', '#fb923c', 1.15);
     }
   }
 
@@ -707,6 +727,10 @@ export class DualRealmCanvas {
     if (this.screenFlashAlpha > 0) this.screenFlashAlpha = Math.max(0, this.screenFlashAlpha - dt * 1.6);
     if (this.shieldDomeTime > 0) this.shieldDomeTime = Math.max(0, this.shieldDomeTime - dt);
     if (this.bossIntroScale < 1) this.bossIntroScale = Math.min(1, this.bossIntroScale + dt * 2.4);
+    if (this.bossAttackTime > 0) this.bossAttackTime = Math.max(0, this.bossAttackTime - dt);
+    if (this.bossRecoilTime > 0) this.bossRecoilTime = Math.max(0, this.bossRecoilTime - dt);
+    if (this.playerCastTime > 0) this.playerCastTime = Math.max(0, this.playerCastTime - dt);
+    if (this.playerRecoilTime > 0) this.playerRecoilTime = Math.max(0, this.playerRecoilTime - dt);
 
     // Ambient falling talismans
     for (const tal of this.talismans) {
@@ -723,7 +747,7 @@ export class DualRealmCanvas {
     if (this.stage && (this.pointerActive || this.mirrorLockedFull)) {
       for (const hs of this.stage.hotspots) {
         if (this.revealedIds.has(hs.id)) continue;
-        const hx = hs.nx * this.width;
+        const hx = (hs.nx + this.bossOffsetX) * this.width;
         const hy = hs.ny * this.height;
         const inside = this.mirrorLockedFull || Math.hypot(this.mx - hx, this.my - hy) <= this.mirrorRadius * 0.92;
         const cur = this.scanProgress.get(hs.id) ?? 0;
@@ -769,7 +793,10 @@ export class DualRealmCanvas {
 
       if (t >= 1 && !p.onImpactDone) {
         p.onImpactDone = true;
-        this.bossHitFlash = 0.24;
+        if (p.damage > 0) {
+          this.bossHitFlash = 0.24;
+          this.bossRecoilTime = Math.max(this.bossRecoilTime, 0.28);
+        }
         this.shakeTime = Math.max(this.shakeTime, 0.22);
         this.shakeIntensity = Math.max(this.shakeIntensity, p.damage >= 260 ? 10 : 6);
         if (p.kind === 'SWORD') {
@@ -879,14 +906,14 @@ export class DualRealmCanvas {
 
   private drawBossAura(isInner: boolean): void {
     const ctx = this.ctx;
-    const cx = this.width * 0.5;
+    const cx = this.width * (0.5 + this.bossOffsetX);
     const cy = this.height * 0.44;
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(this.elapsed * (isInner ? -0.35 : 0.22));
-    ctx.globalAlpha = isInner ? 0.34 : 0.28;
+    ctx.rotate(this.elapsed * (isInner ? -0.45 : 0.28));
+    ctx.globalAlpha = isInner ? 0.42 : 0.32;
     ctx.strokeStyle = isInner ? '#ef4444' : '#ffd166';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.arc(0, 0, 175, 0, Math.PI * 2);
     ctx.stroke();
@@ -908,20 +935,106 @@ export class DualRealmCanvas {
   private drawBossSprite(img: HTMLImageElement | undefined, isInner: boolean): void {
     if (!img || !img.complete || img.naturalWidth === 0 || !this.stage) return;
     const baseScale = (this.stage.bossScale ?? 1.0) * (0.7 + 0.3 * this.bossIntroScale);
-    const breathe = Math.sin(this.elapsed * 2.1) * 5;
-    const hitRecoil = this.bossHitFlash > 0 ? Math.sin(this.elapsed * 65) * 8 : 0;
-    const drawH = this.height * 0.86 * baseScale;
-    const drawW = drawH * (img.naturalWidth / img.naturalHeight);
-    const x = (this.width - drawW) * 0.5 + hitRecoil;
-    const y = this.height - drawH + 18 + breathe;
+
+    // Living idle float, sway & subtle breathing squash-stretch!
+    const floatY = Math.sin(this.elapsed * 2.3) * 8;
+    const swayX = Math.sin(this.elapsed * 1.15) * 6;
+    const breatheScaleY = 1 + Math.sin(this.elapsed * 2.6) * 0.016;
+    const breatheScaleX = 1 - Math.sin(this.elapsed * 2.6) * 0.008;
+
+    // Boss Attack Lunge (lunges toward player left-bottom!)
+    const atkPhase = this.bossAttackTime > 0 ? Math.sin((this.bossAttackTime / 0.48) * Math.PI) : 0;
+    const lungeX = -atkPhase * 72;
+    const lungeY = atkPhase * 22;
+    const lungeScale = 1 + atkPhase * 0.12;
+
+    // Boss Hit Recoil (tilts back & shifts right when struck!)
+    const recPhase = this.bossRecoilTime > 0 ? Math.sin((this.bossRecoilTime / 0.35) * Math.PI) : 0;
+    const recoilX = recPhase * 28 + (this.bossHitFlash > 0 ? Math.sin(this.elapsed * 65) * 6 : 0);
+    const recoilTilt = recPhase * 0.08 + (isInner ? Math.sin(this.elapsed * 18) * 0.007 : 0);
+
+    const drawH = this.height * 0.85 * baseScale * lungeScale * breatheScaleY;
+    const drawW = drawH * (img.naturalWidth / img.naturalHeight) * breatheScaleX;
+    const centerX = this.width * (0.5 + this.bossOffsetX) + swayX + lungeX + recoilX;
+    const bottomY = this.height + 16 + floatY + lungeY;
 
     this.ctx.save();
     this.ctx.globalAlpha = Math.min(1, this.bossIntroScale * 1.4);
+    this.ctx.translate(centerX, bottomY - drawH * 0.5);
+    this.ctx.rotate(recoilTilt);
     if (this.bossHitFlash > 0) {
       this.ctx.filter = isInner ? 'brightness(1.75) contrast(1.25)' : 'brightness(1.6)';
     }
-    this.ctx.drawImage(img, x, y, drawW, drawH);
+    this.ctx.drawImage(img, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
     this.ctx.restore();
+  }
+
+  /** Renders Our Mortal-Turned-Immortal Cultivator & Orbiting Flying Swords on Left Foreground! */
+  private drawPlayerCultivator(): void {
+    const ctx = this.ctx;
+    const img = this.images.get('./assets/ui/player_cultivator.png');
+    const floatY = Math.sin(this.elapsed * 2.5 + 1.0) * 6;
+    const castPhase = this.playerCastTime > 0 ? Math.sin((this.playerCastTime / 0.55) * Math.PI) : 0;
+    const recPhase = this.playerRecoilTime > 0 ? Math.sin((this.playerRecoilTime / 0.36) * Math.PI) : 0;
+
+    const px = this.width * 0.165 + castPhase * 34 - recPhase * 22;
+    const py = this.height * 0.72 + floatY - castPhase * 12;
+
+    // 1. Glowing Celadon Sword-Immortal Array Pad beneath Player's feet!
+    ctx.save();
+    ctx.translate(px, this.height * 0.93);
+    ctx.scale(1, 0.32);
+    ctx.rotate(this.elapsed * 0.8);
+    ctx.strokeStyle = castPhase > 0 ? '#ffd166' : '#5eead4';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 110, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 78, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. Player Cultivator Sprite
+    if (img && img.complete && img.naturalWidth > 0) {
+      const drawH = this.height * 0.56 * (1 + castPhase * 0.05);
+      const drawW = drawH * (img.naturalWidth / img.naturalHeight);
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(-recPhase * 0.07 + castPhase * 0.04);
+      if (this.playerHitFlash > 0) {
+        ctx.filter = 'brightness(1.4) drop-shadow(0 0 12px #ef4444)';
+      } else if (castPhase > 0) {
+        ctx.filter = 'drop-shadow(0 0 16px #ffd166)';
+      }
+      ctx.drawImage(img, -drawW * 0.5, -drawH * 0.48, drawW, drawH);
+      ctx.restore();
+    }
+
+    // 3. Orbiting Flying Spirit Swords circling around Player Cultivator!
+    const swordCount = 4;
+    for (let i = 0; i < swordCount; i++) {
+      const ang = this.elapsed * (1.8 + castPhase * 2.5) + (i * Math.PI * 2) / swordCount;
+      const sx = px + Math.cos(ang) * 92;
+      const sy = py - 24 + Math.sin(ang) * 32;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(-Math.PI * 0.25 + Math.sin(this.elapsed * 3 + i) * 0.15);
+      ctx.shadowColor = castPhase > 0 ? '#ffd166' : '#38bdf8';
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.lineTo(-10, -3.5);
+      ctx.lineTo(-6, 0);
+      ctx.lineTo(-10, 3.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = castPhase > 0 ? '#ffd166' : '#38bdf8';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   private renderRealmLayer(isInner: boolean): void {
@@ -1011,6 +1124,9 @@ export class DualRealmCanvas {
     const [surfBoss, innerBoss] = this.loadBossImages(this.stage.bossSprite);
     this.drawBossSprite(isInner ? innerBoss : surfBoss, isInner);
 
+    // Draw Our Cultivator & Orbiting Spirit Swords on Left Foreground!
+    this.drawPlayerCultivator();
+
     // Ambient glowing spirit motes / ghost flames
     ctx.save();
     for (let i = 0; i < 16; i++) {
@@ -1027,7 +1143,7 @@ export class DualRealmCanvas {
 
     // Hotspots
     for (const hs of this.stage.hotspots) {
-      const hx = hs.nx * this.width;
+      const hx = (hs.nx + this.bossOffsetX) * this.width;
       const hy = hs.ny * this.height;
       const revealed = this.revealedIds.has(hs.id);
       const prog = this.scanProgress.get(hs.id) ?? 0;
