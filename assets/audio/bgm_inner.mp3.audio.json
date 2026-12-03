@@ -1,0 +1,19 @@
+{
+  "metadata": {
+    "durationMs": 176431,
+    "sampleRate": 44100,
+    "channels": 2,
+    "codec": "mp3",
+    "providerRequestId": "v1_ChdWelVSYV9UaUNjN2V5dE1QOXBHWWlBbxIXVnpVUmFfVGlDYzdleXRNUDlwR1lpQW8"
+  },
+  "request": {
+    "prompt": "Dark mysterious Chinese folkloric horror game soundtrack, haunting mournful bowed Erhu solo with eerie microtonal tension, deep resonant ancient bronze temple bell tolls, quiet ritual wooden clapper and subterranean drone, Chinese Nuo-opera suspense atmosphere, pure instrumental, cinematic studio quality.",
+    "kind": "music",
+    "model": {
+      "provider": "plugin.pan-yee.google-ai-studio.google-ai-studio",
+      "id": "lyria-3.5"
+    },
+    "durationSeconds": 45,
+    "instrumental": true
+  }
+}
