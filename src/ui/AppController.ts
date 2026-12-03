@@ -64,6 +64,13 @@ export class AppController {
         evalRes.links.slice(0, 8).forEach((ln, idx) => {
           window.setTimeout(() => this.audio.playQiHop(ln.hop + idx * 0.2), idx * 55);
         });
+        const board = this.root.querySelector('.bagua-board-stage');
+        if (board) {
+          board.classList.remove('pulse-firing');
+          void (board as HTMLElement).offsetWidth;
+          board.classList.add('pulse-firing');
+          window.setTimeout(() => board.classList.remove('pulse-firing'), 420);
+        }
         this.dualCanvas?.playPulseVolley(evalRes.hits, evalRes.totalDamage, evalRes.totalShield);
       },
       onEnemyAttack: (_intent, hpLoss, blocked, reflected) => {

@@ -749,6 +749,12 @@ button {
   background-position: center;
   background-size: contain;
   background-repeat: no-repeat;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.bagua-board-stage.pulse-firing {
+  transform: scale(1.03);
+  filter: drop-shadow(0 0 28px rgba(255, 209, 102, 0.85)) brightness(1.22);
 }
 
 .bagua-circuit-svg {
