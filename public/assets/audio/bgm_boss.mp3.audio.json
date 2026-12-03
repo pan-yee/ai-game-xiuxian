@@ -1,0 +1,19 @@
+{
+  "metadata": {
+    "durationMs": 180767,
+    "sampleRate": 44100,
+    "channels": 2,
+    "codec": "mp3",
+    "providerRequestId": "v1_ChdlelVSYTltQU5yMmVvX1VQczVLTjBBbxIXZXpVUmE5bUFOcjJlb19VUHM1S04wQW8"
+  },
+  "request": {
+    "prompt": "Epic intense Chinese xianxia boss battle soundtrack, thunderous Chinese war drums and rapid driving percussion at 145 BPM, virtuosic blazing Guzheng arpeggios, dramatic soaring Erhu and heroic brass-like Suona accents, heavenly lightning tribulation climax, thrilling high-energy game combat music, pure instrumental.",
+    "kind": "music",
+    "model": {
+      "provider": "plugin.pan-yee.google-ai-studio.google-ai-studio",
+      "id": "lyria-3.5"
+    },
+    "durationSeconds": 45,
+    "instrumental": true
+  }
+}

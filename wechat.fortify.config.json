@@ -1,0 +1,23 @@
+{
+  "watermark": {
+    "name": "代码水印",
+    "files": [
+      "game.js",
+      "analytics.js",
+      "openDataContext/index.js"
+    ]
+  },
+  "obfuscation": {
+    "name": "代码混淆",
+    "tasks": [
+      {
+        "level": 2,
+        "files": [
+          "game.js",
+          "analytics.js",
+          "openDataContext/index.js"
+        ]
+      }
+    ]
+  }
+}

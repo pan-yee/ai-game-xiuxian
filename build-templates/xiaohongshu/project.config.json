@@ -1,0 +1,17 @@
+{
+  "packOptions": {
+    "ignore": [
+      { "type": "folder", "value": "raw_assets" },
+      { "type": "suffix", "value": ".map" }
+    ]
+  },
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "postcss": true,
+    "minified": true
+  },
+  "compileType": "game",
+  "appid": "",
+  "projectname": "jianxianlu-xiaohongshu"
+}

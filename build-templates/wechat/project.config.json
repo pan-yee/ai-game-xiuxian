@@ -1,0 +1,28 @@
+{
+  "description": "鉴仙录：诡道百世（微信小游戏）",
+  "compileType": "game",
+  "appid": "touristappid",
+  "projectname": "jianxianlu-wechat",
+  "setting": {
+    "es6": true,
+    "minified": true,
+    "postcss": false,
+    "compileWorklet": false,
+    "uglifyFileName": false,
+    "uploadWithSourceMap": true,
+    "enhance": false,
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "useCompilerPlugins": false,
+    "condition": false
+  },
+  "libVersion": "3.7.0",
+  "packOptions": {
+    "ignore": [
+      { "type": "folder", "value": "raw_assets" },
+      { "type": "suffix", "value": ".map" }
+    ],
+    "include": []
+  },
+  "isGameTourist": true
+}

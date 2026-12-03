@@ -1,0 +1,19 @@
+{
+  "metadata": {
+    "durationMs": 172069,
+    "sampleRate": 44100,
+    "channels": 2,
+    "codec": "mp3",
+    "providerRequestId": "v1_ChdPelVSYThLRU43ZW81Tm9QbGRpbThRNBIXT3pVUmE4S0VON2VvNU5vUGxkaW04UTQ"
+  },
+  "request": {
+    "prompt": "Serene traditional Chinese Song-dynasty xianxia instrumental soundtrack, expressive plucked Guqin melody in D pentatonic scale, airy meditative bamboo Xiao flute, delicate jade wind chimes, warm tranquil misty mountain temple pad, gentle steady pulse suitable for seamless game background looping, pure instrumental, studio acoustic clarity.",
+    "kind": "music",
+    "model": {
+      "provider": "plugin.pan-yee.google-ai-studio.google-ai-studio",
+      "id": "lyria-3.5"
+    },
+    "durationSeconds": 45,
+    "instrumental": true
+  }
+}
