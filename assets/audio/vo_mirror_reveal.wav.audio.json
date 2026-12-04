@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "durationMs": 3860,
+    "sampleRate": 24000,
+    "channels": 1,
+    "codec": "pcm-s16",
+    "providerRequestId": "v1_Chd1Z3NTYV91VEFmUDd5dE1Qd09PX2lRZxIXdWdzU2FfdVRBZlA3eXRNUHdPT19pUWc"
+  },
+  "request": {
+    "language": "zh-CN",
+    "style": "Deep, dramatic, mystical Chinese xianxia cultivator incantation, crisp and authoritative",
+    "output": {
+      "format": "wav"
+    },
+    "prompt": "破妄照妖，现出原形！",
+    "kind": "speech",
+    "model": {
+      "provider": "plugin.pan-yee.google-ai-studio.google-ai-studio",
+      "id": "gemini-3.8-flash-tts"
+    }
+  }
+}

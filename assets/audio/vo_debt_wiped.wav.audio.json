@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "durationMs": 7850,
+    "sampleRate": 24000,
+    "channels": 1,
+    "codec": "pcm-s16",
+    "providerRequestId": "v1_Chd5d3NTYTdfSUpLcWw1Tm9QMGFHby1BdxIXeXdzU2E3X0lKS3FsNU5vUDBhR28tQXc"
+  },
+  "request": {
+    "language": "zh-CN",
+    "style": "Solemn yet darkly witty ancient Taoist patriarch voice, calm and resonant",
+    "output": {
+      "format": "wav"
+    },
+    "prompt": "老祖坐化，人死债消，香火传世！",
+    "kind": "speech",
+    "model": {
+      "provider": "plugin.pan-yee.google-ai-studio.google-ai-studio",
+      "id": "gemini-3.8-flash-tts"
+    }
+  }
+}
