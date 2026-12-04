@@ -222,8 +222,12 @@ export class DualRealmCanvas {
       './assets/bg/gen1_inner.jpg',
       './assets/bg/gen2_surface.jpg',
       './assets/bg/gen2_inner.jpg',
+      './assets/bg/gen3_surface.jpg',
+      './assets/bg/gen3_inner.jpg',
       './assets/bg/gen4_surface.jpg',
       './assets/bg/gen4_inner.jpg',
+      './assets/bg/gen5_surface.jpg',
+      './assets/bg/gen5_inner.jpg',
       './assets/ui/player_cultivator.png',
       './assets/bosses/elder_surface.png',
       './assets/bosses/elder_inner.png',
@@ -231,6 +235,10 @@ export class DualRealmCanvas {
       './assets/bosses/merchant_inner.png',
       './assets/bosses/patriarch_surface.png',
       './assets/bosses/patriarch_inner.png',
+      './assets/bosses/roushan_surface.png',
+      './assets/bosses/roushan_inner.png',
+      './assets/bosses/taisui_surface.png',
+      './assets/bosses/taisui_inner.png',
     ];
     urls.forEach((u) => this.loadImage(u));
   }

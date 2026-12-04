@@ -2,7 +2,7 @@ export type ElementType = 'METAL' | 'WOOD' | 'WATER' | 'FIRE' | 'EARTH' | 'VOID'
 export type Direction = 'TOP' | 'RIGHT' | 'BOTTOM' | 'LEFT';
 export type ItemCategory = 'SOURCE' | 'CONDUIT' | 'PAYLOAD' | 'FORBIDDEN';
 export type ItemRarity = 'COMMON' | 'RARE' | 'EPIC' | 'FORBIDDEN';
-export type BossSpriteId = 'elder' | 'merchant' | 'patriarch';
+export type BossSpriteId = 'elder' | 'merchant' | 'patriarch' | 'roushan' | 'taisui';
 export type MirrorSkinId = 'bronze' | 'cinnabar' | 'thunder';
 
 export interface BaguaItemConfig {

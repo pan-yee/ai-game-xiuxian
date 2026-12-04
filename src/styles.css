@@ -1436,3 +1436,26 @@ button {
     padding: 7px 12px;
   }
 }
+
+@media (max-width: 768px) {
+  .dual-realm-stage {
+    min-height: 210px;
+    aspect-ratio: 16 / 10;
+  }
+  .bagua-board-stage {
+    max-width: 318px;
+  }
+  .cutin-banner {
+    padding: 7px 12px;
+    max-width: 92%;
+  }
+  .cutin-title {
+    font-size: 15px !important;
+  }
+  .cutin-sub {
+    font-size: 11px !important;
+  }
+  .forecast-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}

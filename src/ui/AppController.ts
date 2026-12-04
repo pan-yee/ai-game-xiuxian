@@ -56,6 +56,7 @@ export class AppController {
       onTrickTriggered: (stage, dmg) => {
         this.audio.unlock();
         this.audio.playAttackHit(true, true);
+        this.audio.playVoice('trick');
         this.platform.vibrateShort('heavy');
         this.dualCanvas?.playTrickVFX(stage.trickActionName, dmg);
       },
@@ -501,7 +502,14 @@ export class AppController {
                  </button>`
               : st.trickUsed
               ? `<span class="canvas-chip revealed">✓ 已发动破局绝技【${stage.trickActionName}】</span>`
+              : st.stageIndex === 0
+              ? `<span class="canvas-chip" style="border-color:rgba(251,191,36,0.75);color:#fde68a;">🧭 新手第1步：移动或点击红圈疑点 (${st.revealedHotspotIds.size}/${stage.hotspots.length})，用铜镜照出妖魔真身！</span>`
               : `<span class="canvas-chip">💡 移动或点击红圈疑点，用铜镜照出妖魔真身！</span>`
+          }
+          ${
+            st.stageIndex === 0 && allTruth && !st.trickUsed
+              ? `<span class="canvas-chip revealed" style="margin-left:6px;">🧭 第2步：点此破局后再点右侧【激发八卦阵斗法】</span>`
+              : ''
           }
         </div>
         <div>
@@ -921,6 +929,7 @@ export class AppController {
               <button class="hud-btn" id="btnSvcHeal">💚 真品回春丹 (+70气血 · 50灵石)</button>
               <button class="hud-btn" id="btnSvcIncense">🔥 敬献祖祠檀香 (+45香火 · 40灵石)</button>
               <button class="hud-btn" id="btnSvcCleanse">🎐 净心镇魔诵经 (-32%心素 · 65灵石)</button>
+              <button class="hud-btn active" id="btnSvcAdRefresh">🎬 借天市刷新（免灵石补货）</button>
             </div>
 
             <div class="loan-box">
@@ -964,6 +973,15 @@ export class AppController {
       });
       host.querySelector('#btnSvcCleanse')?.addEventListener('click', () => {
         if (st.buyMarketService('CLEANSE')) this.audio.playMirrorReveal();
+      });
+      host.querySelector('#btnSvcAdRefresh')?.addEventListener('click', async () => {
+        const ok = await this.platform.showRewardedBlessing('market_refresh', '鬼市免费补货');
+        if (ok) {
+          this.audio.playCoinJackpot();
+          st.generateMarketOffers();
+          st.addLog('鬼市补货', '借天市奇缘刷新一批稀世货物！', 'normal');
+          this.render();
+        }
       });
       host.querySelector('#btnLoanSmall')?.addEventListener('click', () => {
         if (st.takeImmortalLoan('SMALL')) this.audio.playCoinJackpot();

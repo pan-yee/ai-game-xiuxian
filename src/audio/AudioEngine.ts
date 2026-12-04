@@ -15,6 +15,8 @@ export class AudioEngine {
   private muted = false;
   private isBossTrack = false;
   private innerBlend = 0; // 0 = Surface Guqin, 1 = Inner Folk-Horror Erhu
+  private voiceEls: Partial<Record<'reveal' | 'trick' | 'debt', HTMLAudioElement>> = {};
+  private lastVoiceAt = 0;
 
   public isMuted(): boolean {
     return this.muted;
@@ -181,6 +183,29 @@ export class AudioEngine {
       osc.connect(g); g.connect(this.masterGain!);
       osc.start(now); osc.stop(now + 1.2);
     });
+    this.playVoice('reveal');
+  }
+
+  public playVoice(key: 'reveal' | 'trick' | 'debt'): void {
+    if (!this.enabled || this.muted) return;
+    const nowMs = Date.now();
+    if (nowMs - this.lastVoiceAt < 900) return;
+    this.lastVoiceAt = nowMs;
+    const srcMap: Record<'reveal' | 'trick' | 'debt', string> = {
+      reveal: './assets/audio/vo_mirror_reveal.wav',
+      trick: './assets/audio/vo_trick_strike.wav',
+      debt: './assets/audio/vo_debt_wiped.wav',
+    };
+    let el = this.voiceEls[key];
+    if (!el) {
+      el = new Audio(srcMap[key]);
+      el.volume = 0.85;
+      this.voiceEls[key] = el;
+    }
+    try {
+      el.currentTime = 0;
+      el.play().catch(() => {});
+    } catch {}
   }
 
   /** Escalating pentatonic qi pulse chain note */
@@ -265,6 +290,7 @@ export class AudioEngine {
       osc.connect(g); g.connect(this.masterGain!);
       osc.start(now + i * 0.08); osc.stop(now + 1.55);
     });
+    this.playVoice('debt');
   }
 
   public playEnemyHit(): void {

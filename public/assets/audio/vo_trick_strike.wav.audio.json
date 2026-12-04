@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "durationMs": 3310,
+    "sampleRate": 24000,
+    "channels": 1,
+    "codec": "pcm-s16",
+    "providerRequestId": "v1_Chd3d3NTYTRId05xdVR5dE1QX2ZhRXlBMBIXd3dzU2E0SHdOcXVUeXRNUF9mYUV5QTA"
+  },
+  "request": {
+    "language": "zh-CN",
+    "style": "Fierce, resolute Chinese sword-immortal battle cry with intense energy",
+    "output": {
+      "format": "wav"
+    },
+    "prompt": "诡道破局，万剑诛邪！",
+    "kind": "speech",
+    "model": {
+      "provider": "plugin.pan-yee.google-ai-studio.google-ai-studio",
+      "id": "gemini-3.8-flash-tts"
+    }
+  }
+}
