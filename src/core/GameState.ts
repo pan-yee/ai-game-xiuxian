@@ -95,6 +95,7 @@ export class GameState {
   private currentGenTruths = 0;
   private currentGenPeakDmg = 0;
   private currentGenStartAge = 46;
+  private currentGenTurns = 0;
   public totalDebtsDefaultedRun = 0;
   public defaultedCountRun = 0;
   public totalTruthsPiercedRun = 0;
@@ -193,6 +194,7 @@ export class GameState {
     this.stageIndex = 0;
     this.endlessCycle = 0;
     this.turn = 1;
+    this.currentGenTurns = 0;
 
     this.incense = origin.startingIncense;
     this.spiritStones = origin.startingStones;
@@ -649,9 +651,15 @@ export class GameState {
 
   public executePulseTurn(): PulseEvaluation | null {
     if (this.screen !== 'PLAYING' || this.modal !== 'NONE') return null;
+    if (this.stageIndex === 0 && !this.isAllTruthRevealed() && this.turn <= 1) {
+      this.addLog('铜镜未照', '首关请先拖动铜镜照穿 2 处疑点，识破伪装后再激发八卦阵！', 'danger');
+      this.notify();
+      return null;
+    }
 
     const evalRes = this.getPreviewPulse();
     this.turn++;
+    this.currentGenTurns++;
 
     // Apply shield & bonus resources
     this.patriarch.shield += evalRes.totalShield;
@@ -674,21 +682,21 @@ export class GameState {
     const yearsPassed = 3 + evalRes.lifeBurnYears;
     this.patriarch.age += yearsPassed;
 
-    // Damage enemy (pierce ignores 50% enemy shield)
-    const hasPierce = evalRes.hits.some((h) => h.specialTag === 'PIERCE');
+    // Damage enemy (PIERCE hits bypass 50% of enemy shield strictly per-hit, not for the whole volley)
+    const pierceHitSum = evalRes.hits
+      .filter((h) => h.specialTag === 'PIERCE')
+      .reduce((sum, h) => sum + h.damage, 0);
+    const ratioPierce = evalRes.totalDamage > 0 ? Math.min(1, pierceHitSum / Math.max(1, evalRes.hits.reduce((s, h) => s + h.damage, 0) || evalRes.totalDamage)) : 0;
+    const piercePartDmg = Math.round(evalRes.totalDamage * ratioPierce);
+    const normalPartDmg = evalRes.totalDamage - piercePartDmg;
+
     let remainingDmg = evalRes.totalDamage;
     if (this.enemyShield > 0 && remainingDmg > 0) {
-      if (hasPierce) {
-        const directPart = Math.round(remainingDmg * 0.5);
-        const shieldPart = remainingDmg - directPart;
-        const absorbed = Math.min(this.enemyShield, shieldPart);
-        this.enemyShield -= absorbed;
-        remainingDmg = directPart + (shieldPart - absorbed);
-      } else {
-        const absorbed = Math.min(this.enemyShield, remainingDmg);
-        this.enemyShield -= absorbed;
-        remainingDmg -= absorbed;
-      }
+      const directBypass = Math.round(piercePartDmg * 0.5);
+      const shieldFacing = normalPartDmg + (piercePartDmg - directBypass);
+      const absorbed = Math.min(this.enemyShield, shieldFacing);
+      this.enemyShield -= absorbed;
+      remainingDmg = directBypass + (shieldFacing - absorbed);
       if (this.enemyShield === 0 && this.traits.includes('thunder_bone')) {
         const bonusThunder = Math.round(evalRes.totalDamage * 0.18);
         remainingDmg += bonusThunder;
@@ -1002,6 +1010,7 @@ export class GameState {
     this.currentGenStages = [];
     this.currentGenTruths = 0;
     this.currentGenPeakDmg = 0;
+    this.currentGenTurns = 0;
 
     // Give a bonus rare artifact when clearing a Generation Boss!
     if (this.ascensionReason === 'GEN_CLEAR') {
@@ -1032,6 +1041,11 @@ export class GameState {
   public voluntaryAscend(): boolean {
     if (this.screen !== 'PLAYING' || this.modal !== 'NONE') return false;
     if (this.patriarch.generation >= 7 && this.endlessCycle === 0) return false;
+    if (this.currentGenTurns < 1) {
+      this.addLog('根基未稳', '每世家主至少须出阵斗法 1 回合后，方可坐化传世！', 'danger');
+      this.notify();
+      return false;
+    }
     this.openAscensionModal('LIFESPAN_END');
     this.notify();
     return true;

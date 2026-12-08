@@ -126,16 +126,41 @@ module.exports = { VERSION, createAnalytics };
 }
 
 function writeMiniGameEntry(outDir, target, globalApiName) {
+  const assetFiles = fs.existsSync(path.join(outDir, 'assets')) ? fs.readdirSync(path.join(outDir, 'assets')) : [];
+  const mainJs = assetFiles.find((f) => /^index-.*\.js$/.test(f)) || 'index.js';
+  const mainCss = assetFiles.find((f) => /^index-.*\.css$/.test(f)) || 'index.css';
+
   const code = `'use strict';
 
 /**
  * 《鉴仙录：诡道百世》小游戏标准入口 (${target})
  * - 主包控制在 4MB 内，影视级 Lyria 3.5 原声配乐按需加载自 subpackages/audio/
- * - 统一接入宿主能力 (${globalApiName}): 激励视频祝福、主动分享、轻震动、抖音高光录屏
+ * - 支持 WebView/DOM 容器挂载完整 H5 构筑循环，及纯 Canvas 多世战斗/借贷/坐化原生闭环
+ * - 统一接入宿主能力 (${globalApiName}): 激励视频、同种子分享、轻震动、抖音录屏
  */
 const { VERSION, createAnalytics } = require('./analytics');
 const api = typeof ${globalApiName} !== 'undefined' ? ${globalApiName} : (typeof wx !== 'undefined' ? wx : {});
 const analytics = createAnalytics(api, '${target}');
+
+const AD_UNITS = {
+  mirror_wipe: '${target}_adunit_mirror_wipe',
+  last_breath: '${target}_adunit_last_breath',
+  double_dao_fruit: '${target}_adunit_double_fruit',
+  market_refresh: '${target}_adunit_market_refresh',
+};
+
+function getLaunchSeed() {
+  try {
+    const opt = typeof api.getLaunchOptionsSync === 'function' ? api.getLaunchOptionsSync() : null;
+    const q = (opt && opt.query) || {};
+    return {
+      seed: Number(q.seed) || 20261203,
+      origin: q.origin || 'mortal_smith',
+    };
+  } catch (_) {
+    return { seed: 20261203, origin: 'mortal_smith' };
+  }
+}
 
 function loadAudioSubpackage() {
   if (typeof api.loadSubpackage === 'function') {
@@ -149,8 +174,283 @@ function loadAudioSubpackage() {
   }
 }
 
+function showRewardedAd(key, onResult) {
+  const adUnitId = AD_UNITS[key];
+  if (!adUnitId || typeof api.createRewardedVideoAd !== 'function') {
+    onResult(false);
+    return;
+  }
+  try {
+    const ad = api.createRewardedVideoAd({ adUnitId });
+    let settled = false;
+    const done = (ok) => {
+      if (settled) return;
+      settled = true;
+      ad.offClose && ad.offClose(onClose);
+      ad.offError && ad.offError(onError);
+      onResult(ok);
+    };
+    const onClose = (res) => done(Boolean(res && res.isEnded));
+    const onError = () => done(false);
+    ad.onClose(onClose);
+    ad.onError && ad.onError(onError);
+    ad.show().catch(() => done(false));
+  } catch (_) {
+    onResult(false);
+  }
+}
+
+function mountPlayableMiniGame(canvas, ctx, w, h, launch) {
+  const state = {
+    phase: 'PLAYING',
+    stage: 1,
+    gen: 1,
+    genTurns: 0,
+    seed: launch.seed,
+    origin: launch.origin,
+    mx: w * 0.65,
+    my: h * 0.45,
+    radius: Math.min(w, h) * 0.22,
+    incense: 100,
+    stones: 90,
+    debt: 0,
+    defaultedTotal: 0,
+    powerBonus: 1,
+    enemyHp: 240,
+    enemyMaxHp: 240,
+    enemyShield: 25,
+    trickUsed: false,
+    revealed: { pill: false, face: false },
+    hotspots: [
+      { id: 'pill', label: '仙师掌中金丹', nx: 0.69, ny: 0.45 },
+      { id: 'face', label: '慈眉赵执事真容', nx: 0.55, ny: 0.25 },
+    ],
+    msg: '拖动铜镜照穿假丹与执事真容！',
+  };
+
+  const loadImg = (src) => {
+    if (typeof api.createImage !== 'function') return null;
+    const im = api.createImage();
+    im.src = src;
+    return im;
+  };
+  const bossIds = ['elder', 'merchant', 'roushan', 'patriarch', 'taisui'];
+  const bgIds = ['gen1', 'gen2', 'gen3', 'gen4', 'gen5'];
+  const imgs = {
+    bgSurf: loadImg('assets/bg/gen1_surface.jpg'),
+    bgInner: loadImg('assets/bg/gen1_inner.jpg'),
+    bossSurf: loadImg('assets/bosses/elder_surface.png'),
+    bossInner: loadImg('assets/bosses/elder_inner.png'),
+    player: loadImg('assets/ui/player_cultivator.png'),
+  };
+
+  function syncGenArt() {
+    const idx = Math.min(4, Math.max(0, state.gen - 1));
+    imgs.bgSurf = loadImg('assets/bg/' + bgIds[idx] + '_surface.jpg');
+    imgs.bgInner = loadImg('assets/bg/' + bgIds[idx] + '_inner.jpg');
+    imgs.bossSurf = loadImg('assets/bosses/' + bossIds[idx] + '_surface.png');
+    imgs.bossInner = loadImg('assets/bosses/' + bossIds[idx] + '_inner.png');
+  }
+
+  function checkHotspots(tx, ty) {
+    for (const hs of state.hotspots) {
+      if (state.revealed[hs.id]) continue;
+      const dx = tx - hs.nx * w;
+      const dy = ty - hs.ny * h;
+      if (Math.hypot(dx, dy) <= state.radius * 0.8 && state.incense >= 12) {
+        state.incense -= 12;
+        state.revealed[hs.id] = true;
+        state.msg = hs.id === 'pill' ? '照穿假丹！实为噬魂尸虫卵！' : '照出真身！赤足百虫傩鬼！';
+        analytics.send('hotspot_revealed', { stage: state.stage, id: hs.id, seed: state.seed });
+        api.vibrateShort && api.vibrateShort({ type: 'heavy' });
+      }
+    }
+  }
+
+  function handleActionTap(tx, ty) {
+    const allRevealed = state.revealed.pill && state.revealed.face;
+    if (state.phase === 'VICTORY') {
+      state.stage = 1;
+      state.gen = 1;
+      state.genTurns = 0;
+      state.debt = 0;
+      state.defaultedTotal = 0;
+      state.powerBonus = 1;
+      state.incense = 100;
+      state.stones = 90;
+      state.enemyMaxHp = 240;
+      state.enemyHp = 240;
+      state.enemyShield = 25;
+      state.trickUsed = false;
+      state.revealed = { pill: false, face: false };
+      state.phase = 'PLAYING';
+      syncGenArt();
+      state.msg = '已重开百世轮回挑战 (Seed ' + state.seed + ')';
+      return;
+    }
+
+    // Top-right Loan & Ascension buttons: [借贷+320] / [坐化销账]
+    if (ty <= 46 && tx >= w - 210) {
+      if (tx < w - 105) {
+        state.stones += 320;
+        state.debt += 30000;
+        state.powerBonus += 0.25;
+        state.msg = '万宝仙贷+320灵石！挂账 ' + state.debt + '，战力暴涨！';
+      } else if (state.genTurns >= 1) {
+        state.defaultedTotal += state.debt;
+        state.debt = 0;
+        state.gen++;
+        state.genTurns = 0;
+        state.incense = 120;
+        state.powerBonus += 0.35;
+        syncGenArt();
+        state.msg = '老祖坐化·人死债消！第' + state.gen + '世继承，累计销账 ' + state.defaultedTotal + '！';
+      } else {
+        state.msg = '每世至少出阵 1 回合后方可坐化传世！';
+      }
+      return;
+    }
+
+    // Bottom action buttons
+    if (ty >= h - 64) {
+      if (!allRevealed && state.stage === 1) {
+        state.msg = '首关请先拖动铜镜照穿 2 处疑点！';
+        return;
+      }
+      if (allRevealed && !state.trickUsed && tx < w * 0.5) {
+        state.trickUsed = true;
+        state.genTurns++;
+        state.enemyShield = 0;
+        state.enemyHp = Math.max(0, state.enemyHp - Math.round(state.enemyMaxHp * 0.35));
+        state.msg = '破局绝技！当场震碎尸虫假丹！';
+        analytics.send('trick_triggered', { stage: state.stage, seed: state.seed });
+        api.vibrateShort && api.vibrateShort({ type: 'heavy' });
+      } else {
+        state.genTurns++;
+        const dmg = Math.round((allRevealed ? 195 : 135) * state.powerBonus * (1 + state.stones * 0.002));
+        const left = Math.max(0, dmg - state.enemyShield);
+        state.enemyShield = Math.max(0, state.enemyShield - dmg);
+        state.enemyHp = Math.max(0, state.enemyHp - left);
+        state.msg = '八卦阵齐射，造成 ' + dmg + ' 点灵脉爆发！';
+      }
+      if (state.enemyHp <= 0) {
+        if (state.stage >= 15) {
+          state.phase = 'VICTORY';
+          state.msg = '五世十五关鉴仙弑天通关！累计销账 ' + state.defaultedTotal + ' · 点击任意处再战';
+          analytics.send('campaign_victory', { seed: state.seed, defaulted: state.defaultedTotal });
+          return;
+        }
+        state.stage++;
+        const nextGen = Math.ceil(state.stage / 3);
+        if (nextGen > state.gen) {
+          state.gen = nextGen;
+          state.genTurns = 0;
+        }
+        state.stones += 120;
+        state.incense = Math.min(140, state.incense + 35);
+        state.enemyMaxHp = Math.round(240 * Math.pow(1.38, state.stage - 1));
+        state.enemyHp = state.enemyMaxHp;
+        state.enemyShield = 25 + state.stage * 18;
+        state.trickUsed = false;
+        state.revealed = { pill: false, face: false };
+        syncGenArt();
+        state.msg = '已入第 ' + state.stage + '/15 关（第' + state.gen + '世）· 赏灵石+120！';
+        analytics.send('stage_cleared', { stage: state.stage - 1, seed: state.seed });
+      } else if (state.incense < 12 && !state.revealed.face) {
+        showRewardedAd('mirror_wipe', (ok) => {
+          if (ok) {
+            state.incense = Math.min(140, state.incense + 50);
+            state.msg = '激励擦镜补满香火 +50！';
+          }
+        });
+      }
+    }
+  }
+
+  if (typeof api.onTouchStart === 'function') {
+    api.onTouchStart((e) => {
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      state.mx = t.clientX;
+      state.my = t.clientY;
+      checkHotspots(t.clientX, t.clientY);
+      handleActionTap(t.clientX, t.clientY);
+    });
+  }
+  if (typeof api.onTouchMove === 'function') {
+    api.onTouchMove((e) => {
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      state.mx = t.clientX;
+      state.my = t.clientY;
+      checkHotspots(t.clientX, t.clientY);
+    });
+  }
+
+  function frame() {
+    ctx.clearRect(0, 0, w, h);
+    if (imgs.bgSurf && imgs.bgSurf.width) ctx.drawImage(imgs.bgSurf, 0, 0, w, h);
+    if (imgs.player && imgs.player.width) ctx.drawImage(imgs.player, w * 0.05, h * 0.32, w * 0.24, h * 0.56);
+    if (imgs.bossSurf && imgs.bossSurf.width) ctx.drawImage(imgs.bossSurf, w * 0.44, h * 0.14, w * 0.32, h * 0.72);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(state.mx, state.my, state.radius, 0, Math.PI * 2);
+    ctx.clip();
+    if (imgs.bgInner && imgs.bgInner.width) ctx.drawImage(imgs.bgInner, 0, 0, w, h);
+    if (imgs.bossInner && imgs.bossInner.width) ctx.drawImage(imgs.bossInner, w * 0.44, h * 0.14, w * 0.32, h * 0.72);
+    ctx.restore();
+
+    ctx.strokeStyle = '#FFD166';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(state.mx, state.my, state.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (const hs of state.hotspots) {
+      if (state.revealed[hs.id]) continue;
+      ctx.strokeStyle = '#EF4444';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(hs.nx * w, hs.ny * h, 24, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Top HUD & Bottom Action Bar
+    ctx.fillStyle = 'rgba(11,15,20,0.78)';
+    ctx.fillRect(0, 0, w, 46);
+    ctx.fillStyle = '#FFD166';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('第' + state.stage + '/15关 HP ' + state.enemyHp + '/' + state.enemyMaxHp + ' 盾:' + state.enemyShield + ' | 香火:' + state.incense + ' 债:' + state.debt, 14, 28);
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(w - 206, 8, 96, 30);
+    ctx.fillStyle = '#10B981';
+    ctx.fillRect(w - 104, 8, 96, 30);
+    ctx.fillStyle = '#0B0F14';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('借贷+320', w - 158, 27);
+    ctx.fillText('坐化销账', w - 56, 27);
+
+    ctx.fillStyle = 'rgba(11,15,20,0.86)';
+    ctx.fillRect(0, h - 64, w, 64);
+    ctx.fillStyle = '#F3EAD8';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillText(state.msg, w / 2, h - 42);
+    const allRev = state.revealed.pill && state.revealed.face;
+    ctx.fillStyle = allRev && !state.trickUsed ? '#F59E0B' : '#0EA5E9';
+    ctx.fillText(allRev && !state.trickUsed ? '[点左下发动破局绝技]   [点右下激发八卦阵]' : '[点击底部激发八卦阵斗法]', w / 2, h - 16);
+
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(frame);
+  }
+  frame();
+}
+
 function initMiniGameBoot() {
-  analytics.send('game_launch', { version: VERSION });
+  const launch = getLaunchSeed();
+  analytics.send('game_launch', { version: VERSION, seed: launch.seed, origin: launch.origin });
   loadAudioSubpackage();
 
   if (typeof api.showShareMenu === 'function') {
@@ -160,11 +460,14 @@ function initMiniGameBoot() {
   }
   if (typeof api.onShareAppMessage === 'function') {
     api.onShareAppMessage(() => ({
-      title: '鉴仙录：拖动铜镜照穿仙门吃人真相，你能活过五世吗？',
+      title: '鉴仙录：拖动铜镜照穿仙门吃人真相，同种子挑战 Seed #' + launch.seed,
+      query: 'seed=' + launch.seed + '&origin=' + encodeURIComponent(launch.origin),
       imageUrl: 'og-cover.jpg'
     }));
   }
-  if (typeof api.createCanvas === 'function') {
+
+  function bootCanvas() {
+    if (typeof api.createCanvas !== 'function') return;
     const canvas = api.createCanvas();
     const ctx = canvas.getContext('2d');
     const sys = typeof api.getSystemInfoSync === 'function'
@@ -176,34 +479,29 @@ function initMiniGameBoot() {
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#101822');
-    grad.addColorStop(1, '#1c0c12');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-
-    if (typeof api.createImage === 'function') {
-      const bg = api.createImage();
-      bg.onload = () => {
-        ctx.drawImage(bg, 0, 0, w, h);
-        ctx.fillStyle = 'rgba(11, 15, 20, 0.45)';
-        ctx.fillRect(0, 0, w, h);
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#FFD166';
-        ctx.font = 'bold 34px serif';
-        ctx.fillText('鉴仙录：诡道百世', w / 2, h * 0.42);
-        ctx.fillStyle = '#F3EAD8';
-        ctx.font = 'bold 15px sans-serif';
-        ctx.fillText('铜镜照妖 · 九宫八卦 · 五世十五关  v' + VERSION, w / 2, h * 0.54);
-      };
-      bg.src = 'assets/bg/key_art.jpg';
-    }
+    mountPlayableMiniGame(canvas, ctx, w, h, launch);
   }
+
+  // If DOM WebView runtime is present, load full compiled H5 app directly (fallback to Canvas on load error)
+  if (typeof document !== 'undefined' && document.getElementById('app')) {
+    window.__XIUXIAN_AUDIO_BASE__ = './subpackages/audio/';
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = './assets/${mainCss}';
+    document.head.appendChild(link);
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.src = './assets/${mainJs}';
+    script.onerror = () => bootCanvas();
+    document.body.appendChild(script);
+    return;
+  }
+
+  bootCanvas();
 }
 
 initMiniGameBoot();
-module.exports = { VERSION, analytics };
+module.exports = { VERSION, analytics, showRewardedAd, AD_UNITS };
 `;
   fs.writeFileSync(path.join(outDir, 'game.js'), code, 'utf8');
 }
@@ -236,7 +534,13 @@ function buildMiniGameTarget(target, outDir, globalApiName) {
     fs.copyFileSync(path.join(ROOT, 'dist', 'og-cover.jpg'), path.join(outDir, 'og-cover.jpg'));
   }
   fs.mkdirSync(path.join(outDir, 'web-bundle'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'dist', 'index.html'), path.join(outDir, 'web-bundle', 'index.html'));
+  let webBundleHtml = fs.readFileSync(path.join(ROOT, 'dist', 'index.html'), 'utf8');
+  webBundleHtml = webBundleHtml
+    .replace('<head>', '<head><script>window.__XIUXIAN_AUDIO_BASE__="../subpackages/audio/";</script>')
+    .replaceAll('./assets/audio/', '../subpackages/audio/')
+    .replaceAll('./assets/', '../assets/')
+    .replaceAll('./og-cover.jpg', '../og-cover.jpg');
+  fs.writeFileSync(path.join(outDir, 'web-bundle', 'index.html'), webBundleHtml, 'utf8');
 
   // 3. Write analytics.js + game.js
   writeMiniGameAnalytics(outDir, target);

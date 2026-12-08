@@ -17,6 +17,74 @@ declare const wx: any;
 declare const tt: any;
 declare const xhs: any;
 
+export type AdPlacementKey = 'mirror_wipe' | 'last_breath' | 'double_dao_fruit' | 'market_refresh';
+
+export const AD_UNIT_MAP: Record<'DOUYIN' | 'XIAOHONGSHU' | 'WECHAT', Record<AdPlacementKey, string>> = {
+  DOUYIN: {
+    mirror_wipe: 'tt_adunit_mirror_wipe',
+    last_breath: 'tt_adunit_last_breath',
+    double_dao_fruit: 'tt_adunit_double_fruit',
+    market_refresh: 'tt_adunit_market_refresh',
+  },
+  XIAOHONGSHU: {
+    mirror_wipe: 'xhs_adunit_mirror_wipe',
+    last_breath: 'xhs_adunit_last_breath',
+    double_dao_fruit: 'xhs_adunit_double_fruit',
+    market_refresh: 'xhs_adunit_market_refresh',
+  },
+  WECHAT: {
+    mirror_wipe: 'adunit-wx-mirror-wipe',
+    last_breath: 'adunit-wx-last-breath',
+    double_dao_fruit: 'adunit-wx-double-fruit',
+    market_refresh: 'adunit-wx-market-refresh',
+  },
+};
+
+export function resolveAdUnitId(platform: 'DOUYIN' | 'XIAOHONGSHU' | 'WECHAT', placementId: string): string {
+  const table = AD_UNIT_MAP[platform];
+  return (table as Record<string, string>)[placementId] ?? placementId;
+}
+
+async function runMiniGameRewardedAd(
+  sdk: any,
+  platform: 'DOUYIN' | 'XIAOHONGSHU' | 'WECHAT',
+  placementId: string,
+  onMuteCb: (() => void) | null,
+  onUnmuteCb: (() => void) | null
+): Promise<boolean> {
+  const adUnitId = resolveAdUnitId(platform, placementId);
+  if (!adUnitId || typeof sdk?.createRewardedVideoAd !== 'function') return false;
+  try {
+    const ad = sdk.createRewardedVideoAd({ adUnitId });
+    return await new Promise<boolean>((resolve) => {
+      let settled = false;
+      const onClose = (res: any) => {
+        if (settled) return;
+        settled = true;
+        ad.offClose?.(onClose);
+        ad.offError?.(onError);
+        onUnmuteCb?.();
+        resolve(Boolean(res && res.isEnded));
+      };
+      const onError = () => {
+        if (settled) return;
+        settled = true;
+        ad.offClose?.(onClose);
+        ad.offError?.(onError);
+        onUnmuteCb?.();
+        resolve(false);
+      };
+      ad.onClose(onClose);
+      ad.onError?.(onError);
+      onMuteCb?.();
+      Promise.resolve(ad.show()).catch(() => onError());
+    });
+  } catch {
+    onUnmuteCb?.();
+    return false;
+  }
+}
+
 export function createPlatformBridge(): IPlatformBridge {
   let onMuteCb: (() => void) | null = null;
   let onUnmuteCb: (() => void) | null = null;
@@ -109,23 +177,8 @@ export function createPlatformBridge(): IPlatformBridge {
     return {
       platformName: 'DOUYIN',
       setAudioCallbacks,
-      async showRewardedBlessing(adUnitId: string) {
-        try {
-          const ad = tt.createRewardedVideoAd({ adUnitId });
-          onMuteCb?.();
-          await ad.show();
-          return await new Promise<boolean>((resolve) => {
-            const onClose = (res: any) => {
-              ad.offClose?.(onClose);
-              onUnmuteCb?.();
-              resolve(Boolean(res && res.isEnded));
-            };
-            ad.onClose(onClose);
-          });
-        } catch {
-          onUnmuteCb?.();
-          return true;
-        }
+      showRewardedBlessing(placementId: string) {
+        return runMiniGameRewardedAd(tt, 'DOUYIN', placementId, onMuteCb, onUnmuteCb);
       },
       vibrateShort() {
         tt.vibrateShort?.();
@@ -158,23 +211,8 @@ export function createPlatformBridge(): IPlatformBridge {
     return {
       platformName: 'XIAOHONGSHU',
       setAudioCallbacks,
-      async showRewardedBlessing(adUnitId: string) {
-        try {
-          const ad = xhs.createRewardedVideoAd({ adUnitId });
-          onMuteCb?.();
-          await ad.show();
-          return await new Promise<boolean>((resolve) => {
-            const onClose = (res: any) => {
-              ad.offClose?.(onClose);
-              onUnmuteCb?.();
-              resolve(Boolean(res && res.isEnded));
-            };
-            ad.onClose(onClose);
-          });
-        } catch {
-          onUnmuteCb?.();
-          return true;
-        }
+      showRewardedBlessing(placementId: string) {
+        return runMiniGameRewardedAd(xhs, 'XIAOHONGSHU', placementId, onMuteCb, onUnmuteCb);
       },
       vibrateShort() {
         xhs.vibrateShort?.();
@@ -197,23 +235,8 @@ export function createPlatformBridge(): IPlatformBridge {
     return {
       platformName: 'WECHAT',
       setAudioCallbacks,
-      async showRewardedBlessing(adUnitId: string) {
-        try {
-          const ad = wx.createRewardedVideoAd({ adUnitId });
-          onMuteCb?.();
-          await ad.show();
-          return await new Promise<boolean>((resolve) => {
-            const onClose = (res: any) => {
-              ad.offClose?.(onClose);
-              onUnmuteCb?.();
-              resolve(Boolean(res && res.isEnded));
-            };
-            ad.onClose(onClose);
-          });
-        } catch {
-          onUnmuteCb?.();
-          return true;
-        }
+      showRewardedBlessing(placementId: string) {
+        return runMiniGameRewardedAd(wx, 'WECHAT', placementId, onMuteCb, onUnmuteCb);
       },
       vibrateShort(style = 'medium') {
         wx.vibrateShort?.({ type: style });

@@ -32,6 +32,8 @@ export class AppController {
   private mountedScreen: ScreenMode | null = null;
   private hoveredItemId: string | null = null;
   private dragSource: { kind: 'BAG'; index: number } | { kind: 'SLOT'; index: number } | null = null;
+  private pulseLockedUntil = 0;
+  private launchSeed: number | null = null;
 
   constructor(
     private root: HTMLElement,
@@ -39,10 +41,26 @@ export class AppController {
     private audio: AudioEngine,
     private platform: IPlatformBridge
   ) {
+    this.applyLaunchChallengeParams();
     this.wireCallbacks();
     this.bindGlobalKeys();
     this.exposePlaytestBridge();
     this.render();
+  }
+
+  private applyLaunchChallengeParams(): void {
+    try {
+      const q = new URLSearchParams(window.location.search);
+      const seedParam = Number(q.get('seed'));
+      const originParam = q.get('origin');
+      if (Number.isFinite(seedParam) && seedParam > 0) {
+        this.launchSeed = seedParam;
+        this.state.setSeed(seedParam);
+      }
+      if (originParam && ANCESTOR_ORIGINS.some((o) => o.id === originParam)) {
+        this.state.selectedOriginId = originParam;
+      }
+    } catch {}
   }
 
   private wireCallbacks(): void {
@@ -59,8 +77,12 @@ export class AppController {
         this.audio.playVoice('trick');
         this.platform.vibrateShort('heavy');
         this.dualCanvas?.playTrickVFX(stage.trickActionName, dmg);
+        if (this.state.stageIndex === 0) {
+          this.platform.recordHighlightClip?.('STOP_AND_SHARE', `鉴仙录首关破局：${stage.trickActionName}！`);
+        }
       },
       onPulseAnimated: (evalRes) => {
+        this.pulseLockedUntil = Date.now() + 420;
         this.audio.unlock();
         evalRes.links.slice(0, 8).forEach((ln, idx) => {
           window.setTimeout(() => this.audio.playQiHop(ln.hop + idx * 0.2), idx * 55);
@@ -80,9 +102,10 @@ export class AppController {
           this.dualCanvas?.playEnemyAttackVFX(hpLoss, blocked, reflected);
         }, 320);
       },
-      onLoanDefaulted: (_amount, _headline) => {
+      onLoanDefaulted: (amount, _headline) => {
         this.audio.playCoinJackpot();
         this.platform.vibrateShort('medium');
+        this.platform.recordHighlightClip?.('STOP_AND_SHARE', `鉴仙录名场面：老祖坐化当场销账 ${amount.toLocaleString()} 灵石！`);
       },
     };
   }
@@ -92,6 +115,8 @@ export class AppController {
       if (this.state.screen !== 'PLAYING') return;
       if (e.code === 'Space' && this.state.modal === 'NONE') {
         e.preventDefault();
+        if (Date.now() < this.pulseLockedUntil) return;
+        if (this.state.stageIndex === 0 && !this.state.isAllTruthRevealed() && this.state.turn <= 1) return;
         this.audio.unlock();
         this.state.executePulseTurn();
       } else if (e.key.toLowerCase() === 'm' && this.state.modal === 'NONE') {
@@ -268,7 +293,10 @@ export class AppController {
       this.audio.unlock();
       this.audio.playAscensionChord();
       this.platform.notifyGameplayStart?.();
-      this.state.startNewRun(this.state.selectedOriginId);
+      this.platform.recordHighlightClip?.('START');
+      const useSeed = this.launchSeed ?? undefined;
+      this.launchSeed = null;
+      this.state.startNewRun(this.state.selectedOriginId, useSeed);
     });
 
     this.root.querySelector('#btnTitleCodex')?.addEventListener('click', () => {
@@ -326,6 +354,7 @@ export class AppController {
             <div class="action-stack" id="actionStack"></div>
           </aside>
         </main>
+        <div class="mobile-sticky-bar" id="mobileStickyBar"></div>
       </div>
       <div id="modalHost"></div>
     `;
@@ -333,7 +362,7 @@ export class AppController {
     const canvasEl = this.root.querySelector<HTMLCanvasElement>('#dualRealmCanvas')!;
     this.dualCanvas = new DualRealmCanvas(canvasEl, {
       onHotspotScanned: (hsId) => {
-        this.state.revealHotspot(hsId);
+        return this.state.revealHotspot(hsId);
       },
       onMirrorBlendChange: (blend) => {
         this.audio.setMirrorBlend(blend);
@@ -728,31 +757,38 @@ export class AppController {
       }
     }
 
-    // 10. Action Stack
+    // 10. Action Stack + Mobile Sticky Bar
     const actionStack = this.root.querySelector('#actionStack');
+    const stage1Locked = st.stageIndex === 0 && !st.trickUsed && st.turn <= 1;
+    const stage1NeedMirror = st.stageIndex === 0 && !allTruth && st.turn <= 1;
     if (actionStack) {
       const debtReady = p.debtAmount >= 8000 || p.maxLifespan - p.age <= 12;
       const showRevive = !st.reviveUsedThisStage && (p.hp < p.maxHp * 0.45 || p.maxLifespan - p.age <= 10);
       actionStack.innerHTML = `
-        <button class="btn-pulse-fire" id="btnFirePulse" data-testid="fire-pulse-btn">
-          ⚔ 激发八卦阵斗法（空格）
+        <button class="btn-pulse-fire" id="btnFirePulse" data-testid="fire-pulse-btn" ${stage1NeedMirror ? 'disabled style="opacity:0.55;cursor:not-allowed;"' : ''}>
+          ${stage1NeedMirror ? '🔍 请先拖动铜镜照穿 2 处疑点' : '⚔ 激发八卦阵斗法（空格）'}
         </button>
-        <div class="sub-action-row">
-          <button class="btn-sub btn-market" id="btnOpenMarket" data-testid="market-btn">
-            🏮 阴阳坊市 / 仙门贷
-          </button>
-          <button class="btn-sub btn-ascend ${debtReady ? 'debt-ready' : ''}" id="btnVoluntaryAscend">
-            ${p.debtAmount > 0 ? '🕯 坐化传世·人死债消!' : '🕯 老祖坐化传世'}
-          </button>
-          ${
-            showRevive
-              ? `<button class="btn-sub btn-revive" id="btnLastBreath">💛 鉴天续命 (+12年寿元 & 45%气血)</button>`
-              : ''
-          }
-        </div>
+        ${
+          stage1Locked
+            ? `<div class="bag-empty" style="text-align:center;color:#fde68a;border-color:rgba(251,191,36,0.45);">🧭 首关教学：先照穿左侧 2 处疑点并发动【破局绝技】，即可解锁坊市与传代！</div>`
+            : `<div class="sub-action-row">
+                <button class="btn-sub btn-market" id="btnOpenMarket" data-testid="market-btn">
+                  🏮 阴阳坊市 / 仙门贷
+                </button>
+                <button class="btn-sub btn-ascend ${debtReady ? 'debt-ready' : ''}" id="btnVoluntaryAscend">
+                  ${p.debtAmount > 0 ? '🕯 坐化传世·人死债消!' : '🕯 老祖坐化传世'}
+                </button>
+                ${
+                  showRevive
+                    ? `<button class="btn-sub btn-revive" id="btnLastBreath">💛 鉴天续命 (+12年寿元 & 45%气血)</button>`
+                    : ''
+                }
+              </div>`
+        }
       `;
 
       actionStack.querySelector('#btnFirePulse')?.addEventListener('click', () => {
+        if (Date.now() < this.pulseLockedUntil) return;
         this.audio.unlock();
         st.executePulseTurn();
       });
@@ -769,6 +805,22 @@ export class AppController {
       actionStack.querySelector('#btnLastBreath')?.addEventListener('click', () => {
         this.audio.unlock();
         st.useLastBreathBlessing();
+      });
+    }
+
+    const mobileSticky = this.root.querySelector('#mobileStickyBar');
+    if (mobileSticky) {
+      mobileSticky.innerHTML =
+        allTruth && !st.trickUsed
+          ? `<button class="trick-cta" id="btnMobileTrick" style="width:100%;">⚡ 破局绝技：${stage.trickActionName}</button>`
+          : `<button class="btn-pulse-fire" id="btnMobilePulse" style="width:100%;padding:10px 14px;" ${stage1NeedMirror ? 'disabled style="opacity:0.55;"' : ''}>${stage1NeedMirror ? '🔍 请先照穿 2 处疑点' : `⚔ 激发八卦阵斗法 · 预计 ${preview.totalDamage.toLocaleString()} 伤`}</button>`;
+      mobileSticky.querySelector('#btnMobileTrick')?.addEventListener('click', () => {
+        st.triggerTrickAction();
+      });
+      mobileSticky.querySelector('#btnMobilePulse')?.addEventListener('click', () => {
+        if (Date.now() < this.pulseLockedUntil) return;
+        this.audio.unlock();
+        st.executePulseTurn();
       });
     }
 
@@ -1219,6 +1271,7 @@ export class AppController {
 
           <div class="title-cta-row" style="margin-top:6px;">
             <button class="btn-hero" id="btnExportPoster">📜 导出高清《百年世家史记》长图</button>
+            <button class="btn-ghost" id="btnCopyChallenge" style="border-color:#ffd166;color:#fde68a;">🔗 复制同种子挑战链接 (Seed #${st.seed})</button>
             ${isWin ? `<button class="btn-ghost" id="btnEndless" style="border-color:#c084fc;color:#e9d5ff;">♾ 踏入无尽百世模式</button>` : ''}
             <button class="btn-ghost" id="btnRestartRun">🔄 重启百世轮回</button>
             <button class="btn-ghost" id="btnBackTitle">🏠 返回标题页</button>
@@ -1229,6 +1282,18 @@ export class AppController {
 
     this.root.querySelector('#btnExportPoster')?.addEventListener('click', () => {
       exportChroniclePoster(st);
+    });
+    this.root.querySelector('#btnCopyChallenge')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget as HTMLButtonElement;
+      const url = `${window.location.origin}${window.location.pathname}?seed=${st.seed}&origin=${encodeURIComponent(st.selectedOriginId)}`;
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(url);
+          btn.textContent = `✓ 已复制挑战链接 (Seed #${st.seed})`;
+          return;
+        }
+      } catch {}
+      window.prompt('复制以下链接发给好友挑战同种子战局：', url);
     });
     this.root.querySelector('#btnEndless')?.addEventListener('click', () => {
       st.enterEndlessMode();

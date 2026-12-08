@@ -109,7 +109,7 @@ interface FallingTalisman {
 const TRIGRAM_GLYPHS = ['☰', '☱', '☲', '☳', '☴', '☵', '☶', '☷'];
 
 export interface DualRealmCallbacks {
-  onHotspotScanned: (hotspotId: string) => void;
+  onHotspotScanned: (hotspotId: string) => boolean;
   onMirrorBlendChange: (blend: number) => void;
   onProjectileImpact?: (heavy: boolean, isThunder: boolean) => void;
 }
@@ -128,6 +128,7 @@ export class DualRealmCanvas {
 
   // Mirror state
   private pointerActive = false;
+  private hasPointerInteracted = false;
   private mirrorLockedFull = false;
   private targetMx = 480;
   private targetMy = 250;
@@ -262,6 +263,14 @@ export class DualRealmCanvas {
     if (stageChanged) {
       this.scanProgress.clear();
       this.mirrorLockedFull = false;
+      this.hasPointerInteracted = false;
+      if (stage.stageIndex === 0 && stage.hotspots[0]) {
+        const hs = stage.hotspots[0];
+        this.targetMx = (hs.nx + this.bossOffsetX - 0.04) * this.width;
+        this.targetMy = hs.ny * this.height;
+        this.mx = this.targetMx;
+        this.my = this.targetMy;
+      }
       this.playBossEntrance(stage);
     }
   }
@@ -294,6 +303,7 @@ export class DualRealmCanvas {
     const onMove = (clientX: number, clientY: number) => {
       const [x, y] = this.getCanvasCoords(clientX, clientY);
       this.pointerActive = true;
+      this.hasPointerInteracted = true;
       this.targetMx = Math.max(30, Math.min(this.width - 30, x));
       this.targetMy = Math.max(30, Math.min(this.height - 30, y));
       this.callbacks.onMirrorBlendChange(this.mirrorLockedFull ? 1 : 0.88);
@@ -306,6 +316,7 @@ export class DualRealmCanvas {
       this.mx = x;
       this.my = y;
       this.pointerActive = true;
+      this.hasPointerInteracted = true;
       this.tryImmediateHotspotClick(x, y);
     };
 
@@ -328,8 +339,9 @@ export class DualRealmCanvas {
       const hy = hs.ny * this.height;
       const dist = Math.hypot(x - hx, y - hy);
       if (dist <= this.mirrorRadius + 16) {
-        this.triggerTruthBurst(hx, hy, hs.innerRevealTitle);
-        this.callbacks.onHotspotScanned(hs.id);
+        if (this.callbacks.onHotspotScanned(hs.id)) {
+          this.triggerTruthBurst(hx, hy, hs.innerRevealTitle);
+        }
         return;
       }
     }
@@ -721,8 +733,14 @@ export class DualRealmCanvas {
     this.elapsed += dt;
 
     if (!this.pointerActive && !this.mirrorLockedFull) {
-      this.targetMx = this.width * 0.5 + Math.sin(this.elapsed * 0.65) * 145;
-      this.targetMy = this.height * 0.42 + Math.sin(this.elapsed * 1.3) * 58;
+      if (!this.hasPointerInteracted && this.stage && this.stage.stageIndex === 0 && this.stage.hotspots[0]) {
+        const hs = this.stage.hotspots[0];
+        this.targetMx = (hs.nx + this.bossOffsetX - 0.03) * this.width + Math.sin(this.elapsed * 1.4) * 20;
+        this.targetMy = hs.ny * this.height + Math.cos(this.elapsed * 1.1) * 14;
+      } else {
+        this.targetMx = this.width * 0.5 + Math.sin(this.elapsed * 0.65) * 145;
+        this.targetMy = this.height * 0.42 + Math.sin(this.elapsed * 1.3) * 58;
+      }
     }
 
     const lerp = 1 - Math.exp(-15 * dt);
@@ -763,8 +781,9 @@ export class DualRealmCanvas {
           const next = cur + dt / 0.46;
           if (next >= 1) {
             this.scanProgress.delete(hs.id);
-            this.triggerTruthBurst(hx, hy, hs.innerRevealTitle);
-            this.callbacks.onHotspotScanned(hs.id);
+            if (this.callbacks.onHotspotScanned(hs.id)) {
+              this.triggerTruthBurst(hx, hy, hs.innerRevealTitle);
+            }
           } else {
             this.scanProgress.set(hs.id, next);
           }

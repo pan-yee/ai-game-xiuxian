@@ -73,3 +73,12 @@ test('Promo store kit covers, icon, and 5 screenshots exist', () => {
     assert.ok(fs.existsSync(path.join(ROOT, rel)), `Missing promo asset: ${rel}`);
   }
 });
+
+test('MiniGame entry mounts playable Stage 1 loop, ad units, and seed sharing', () => {
+  for (const dir of ['minigame', 'douyin-minigame', 'dist-platforms/xiaohongshu']) {
+    const entry = fs.readFileSync(path.join(ROOT, dir, 'game.js'), 'utf8');
+    assert.ok(entry.includes('mountPlayableMiniGame'), `${dir}/game.js missing playable MiniGame loop`);
+    assert.ok(entry.includes('AD_UNITS'), `${dir}/game.js missing explicit AD_UNITS mapping`);
+    assert.ok(entry.includes('getLaunchSeed'), `${dir}/game.js missing seed launch sharing`);
+  }
+});

@@ -116,6 +116,8 @@ test('Mirror truth reveal unlocks trick action and boosts damage by 30%', () => 
 test('Immortal Loan + Voluntary Ascension triggers Death Wipes Debt (人死债消)', () => {
   const gs = new GameState(mockPlatform());
   gs.startNewRun('bankrupt_accountant', 999);
+  for (const hs of gs.getCurrentStage().hotspots) gs.revealHotspot(hs.id);
+  gs.executePulseTurn();
   assert.equal(gs.takeImmortalLoan('MEGA'), true);
   assert.ok(gs.patriarch.debtAmount >= 30000);
 
@@ -138,6 +140,37 @@ test('Black Market trap inspection allows exposing fake offer for free stones', 
   assert.equal(gs.inspectMarketOffer(trap.id), true);
   assert.equal(gs.exposeFakeOffer(trap.id), true);
   assert.equal(gs.spiritStones, stonesBefore + 55);
+});
+
+test('Voluntary ascension blocks Turn-1 zero-debt exploit and PIERCE only bypasses PIERCE hit share', () => {
+  const gs = new GameState(mockPlatform());
+  gs.startNewRun('mortal_smith', 777);
+  assert.equal(gs.voluntaryAscend(), false, 'Cannot ascend on Turn 1 with 0 turns');
+  assert.equal(gs.executePulseTurn(), null, 'Stage 1 Turn 1 must reveal both hotspots before pulsing');
+
+  for (const hs of gs.getCurrentStage().hotspots) gs.revealHotspot(hs.id);
+
+  // Verify PIERCE hit only bypasses shield for its own hit share, leaving normal hits absorbed by shield
+  gs.enemyShield = 500;
+  const hpBefore = gs.enemyHp;
+  const preview = gs.getPreviewPulse();
+  const pierceSum = preview.hits.filter((h) => h.specialTag === 'PIERCE').reduce((s, h) => s + h.damage, 0);
+  const hitSum = Math.max(1, preview.hits.reduce((s, h) => s + h.damage, 0));
+  const expectedPierceBypass = Math.round(preview.totalDamage * (pierceSum / hitSum) * 0.5);
+  const evalRes = gs.executePulseTurn();
+  assert.ok(evalRes && evalRes.totalDamage > 0);
+  // Enemy intent also triggers mortal_reflect (~5 dmg), while non-PIERCE hits are absorbed by 500 enemyShield
+  const hpLost = hpBefore - gs.enemyHp;
+  assert.ok(hpLost >= expectedPierceBypass && hpLost <= expectedPierceBypass + 10, `Expected pierce bypass ~${expectedPierceBypass} (+reflect), got ${hpLost}`);
+  assert.ok(gs.enemyShield > 300, 'Non-PIERCE share must be absorbed by shield instead of bypassing');
+
+  // Verify Gen 2 heir also cannot immediately ascend at 0 turns even after taking a loan
+  assert.equal(gs.takeImmortalLoan('SMALL'), true);
+  assert.equal(gs.voluntaryAscend(), true);
+  gs.selectAscensionTrait(gs.ascensionTraitChoices[0].id);
+  assert.equal(gs.patriarch.generation, 2);
+  assert.equal(gs.takeImmortalLoan('SMALL'), true);
+  assert.equal(gs.voluntaryAscend(), false, 'Gen 2 heir with 0 turns must be blocked even with a loan');
 });
 
 test.after(() => {

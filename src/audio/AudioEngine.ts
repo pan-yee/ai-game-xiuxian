@@ -59,9 +59,10 @@ export class AudioEngine {
       return [el, gain];
     };
 
-    [this.surfaceEl, this.surfaceGain] = makeTrack('./assets/audio/bgm_surface.mp3', 0.42);
-    [this.innerEl, this.innerGain] = makeTrack('./assets/audio/bgm_inner.mp3', 0.0);
-    [this.bossEl, this.bossGain] = makeTrack('./assets/audio/bgm_boss.mp3', 0.0);
+    const audioBase = ((typeof window !== 'undefined' && (window as any).__XIUXIAN_AUDIO_BASE__) || './assets/audio/').replace(/\/?$/, '/');
+    [this.surfaceEl, this.surfaceGain] = makeTrack(`${audioBase}bgm_surface.mp3`, 0.42);
+    [this.innerEl, this.innerGain] = makeTrack(`${audioBase}bgm_inner.mp3`, 0.0);
+    [this.bossEl, this.bossGain] = makeTrack(`${audioBase}bgm_boss.mp3`, 0.0);
   }
 
   private startTracks(): void {
@@ -191,10 +192,11 @@ export class AudioEngine {
     const nowMs = Date.now();
     if (nowMs - this.lastVoiceAt < 900) return;
     this.lastVoiceAt = nowMs;
+    const audioBase = ((typeof window !== 'undefined' && (window as any).__XIUXIAN_AUDIO_BASE__) || './assets/audio/').replace(/\/?$/, '/');
     const srcMap: Record<'reveal' | 'trick' | 'debt', string> = {
-      reveal: './assets/audio/vo_mirror_reveal.wav',
-      trick: './assets/audio/vo_trick_strike.wav',
-      debt: './assets/audio/vo_debt_wiped.wav',
+      reveal: `${audioBase}vo_mirror_reveal.wav`,
+      trick: `${audioBase}vo_trick_strike.wav`,
+      debt: `${audioBase}vo_debt_wiped.wav`,
     };
     let el = this.voiceEls[key];
     if (!el) {
