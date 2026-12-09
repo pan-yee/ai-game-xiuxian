@@ -2,7 +2,7 @@
 
 > **铜镜表里双视界 × 九宫八卦拓扑构筑 × 家族百世传承** — 商业级精品修仙闯关游戏 (`v1.0.0`)
 
-- **在线试玩**：[GitHub Pages](https://pan-yee.github.io/ai-game-xiuxian/) · [Netlify](https://xiuxian-panyee.netlify.app/) · [Cloudflare Pages](https://ai-game-xiuxian.pages.dev/)
+- **在线试玩**：[GitHub Pages](https://pan-yee.github.io/ai-game-xiuxian/) · [Cloudflare Pages](https://ai-game-xiuxian.pages.dev/) · [itch.io](https://pan-yee.itch.io/jianxianlu-mirror-of-hundred-generations) · [Netlify](https://xiuxian-panyee.netlify.app/)
 - **发行下载**：[GitHub Release v1.0.0（含微信/抖音/小红书/TapTap/H5/CrazyGames 六端发行包）](https://github.com/pan-yee/ai-game-xiuxian/releases/tag/v1.0.0)
 - **发行手册**：[全平台发布与商店资料手册](docs/RELEASE_AND_PROMOTION.md) · [海内外一键推广文案包](docs/SOCIAL_PROMO_KIT.md) · [10 天内容日历](docs/TEN_POST_CONTENT_CALENDAR.md) · [更新日志](CHANGELOG.md)
 
