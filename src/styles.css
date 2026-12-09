@@ -1469,6 +1469,9 @@ button {
     min-height: 210px;
     aspect-ratio: 16 / 10;
   }
+  .canvas-overlay-bottom {
+    display: none;
+  }
   .bagua-board-stage {
     max-width: 318px;
   }
